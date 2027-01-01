@@ -102,7 +102,7 @@ static FORMS: LazyLock<Vec<Form>> = LazyLock::new(|| {
         ]),
         ("T5013", &[r"\bt5013\b", r"partner"], &[
             ("partnership name", r"^(?:filer|partnership)'s name"),
-            ("partner number", r"^partner identification"),
+            ("partner number", r"^partner(?:'s)? identification"),
             ("partner name and address", r"^partner's name"),
         ]),
         ("T5", &[r"\bt5\b", r"investment income|revenus de placement"], &[

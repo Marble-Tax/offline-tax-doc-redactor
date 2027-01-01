@@ -42,6 +42,14 @@ fn contains(hay: &str, needle: &str) -> bool {
     })
 }
 
+/// Also finds a number printed one digit per box, or without its separators.
+fn leaked(text: &str, value: &str) -> bool {
+    let v = squash(value);
+    let loose = |s: &str| s.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>();
+    let id = v.chars().filter(char::is_ascii_digit).count() >= 6 && v.chars().count() <= 20;
+    contains(text, &v) || id && loose(text).contains(&loose(&v))
+}
+
 fn main() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let no_model = args.iter().position(|a| a == "--no-model").map(|i| args.remove(i)).is_some();
@@ -97,13 +105,19 @@ fn main() -> Result<()> {
                 pages += s.docs[0].pages.len();
                 let dir = std::env::temp_dir().join(format!("redact-eval-{}", std::process::id()));
                 let out = s.export(&dir, Style::Labels, 0);
+                let list = |k: &str| t[k].as_array().cloned().unwrap_or_default().into_iter().filter_map(|v| v.as_str().map(String::from)).collect::<Vec<_>>();
                 let text = match &out {
                     Ok((o, _)) => squash(&std::fs::read_to_string(&o.files[1])?),
-                    Err(e) => bail!("{}: {e:#}", f.display()),
+                    Err(e) => {
+                        // Nothing usable came out, which is as bad as a miss.
+                        println!("{}: NOT SAVED: {e:#}", f.file_name().unwrap().to_string_lossy());
+                        want += list("hide").len();
+                        keep += list("keep").len();
+                        continue;
+                    }
                 };
                 std::fs::remove_dir_all(&dir)?;
-                let list = |k: &str| t[k].as_array().cloned().unwrap_or_default().into_iter().filter_map(|v| v.as_str().map(String::from)).collect::<Vec<_>>();
-                let missed: Vec<String> = list("hide").into_iter().filter(|v| contains(&text, &squash(v))).collect();
+                let missed: Vec<String> = list("hide").into_iter().filter(|v| leaked(&text, v)).collect();
                 let lost: Vec<String> = list("keep").into_iter().filter(|v| !contains(&text, &squash(v))).collect();
                 want += list("hide").len();
                 hid += list("hide").len() - missed.len();

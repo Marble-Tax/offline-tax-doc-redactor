@@ -230,6 +230,9 @@ fn plausible(p: &Page, s: usize, e: usize, cat: Category, guard: &[(usize, usize
     if rules::PUBLIC.is_match(&t) || !t.chars().any(char::is_alphanumeric) {
         return false;
     }
+    if crate::forms::is_tax_form(p) && rules::is_printed(&t) {
+        return false;
+    }
     let numeric = matches!(cat, Category::Account | Category::Phone | Category::Secret | Category::Date);
     if numeric {
         let digits = t.chars().filter(char::is_ascii_digit).count();
@@ -241,6 +244,11 @@ fn plausible(p: &Page, s: usize, e: usize, cat: Category, guard: &[(usize, usize
         }
     }
     if cat == Category::Address {
+        // "12   Section 409A deferrals" is a box number and its caption.
+        let caption = t.split_whitespace().next().is_some_and(rules::box_number) && t.split_whitespace().skip(1).any(|w| w.chars().count() > 3 && w.chars().all(char::is_lowercase));
+        if caption && crate::forms::is_tax_form(p) && !rules::STREET.is_match(&t) && !rules::RUE.is_match(&t) {
+            return false;
+        }
         // A street number is never a dollar amount.
         return t.chars().any(char::is_alphabetic) && !rules::is_generic(&t) && !p.words.iter().any(|w| w.start < e && s < w.end && p.slice(w.start, w.end).contains('$'));
     }
