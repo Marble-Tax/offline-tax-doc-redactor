@@ -369,7 +369,9 @@ fn take(
         }
         Kind::Ssn | Kind::Ein | Kind::Sin | Kind::Bn | Kind::Phone | Kind::Account => {
             let r: Vec<&Word> =
-                words.iter().copied().filter(|w| txt(w).chars().all(|c| c.is_ascii_digit() || "-()*•xX#+.–".contains(c)) || kind == Kind::Bn && BN_TAIL.is_match(&txt(w))).collect();
+                words.iter().copied().filter(|w| txt(w).chars().all(|c| c.is_ascii_digit() || "-()*•xX#+.–".contains(c)) || kind == Kind::Bn && BN_TAIL.is_match(&txt(w))
+                        // Brokerage accounts often mix in letters.
+                        || kind == Kind::Account && txt(w).chars().filter(char::is_ascii_digit).count() >= 4 && !txt(w).contains(['$', ',', '/'])).collect();
             for mut r in rows(&r) {
                 // "12   046 454 286": drop the printed box number.
                 while r.len() > 1 && matches!(kind, Kind::Sin | Kind::Bn) && rules::box_number(&txt(r[0])) {
