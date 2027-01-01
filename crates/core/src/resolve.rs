@@ -359,6 +359,10 @@ fn settle(p: &Page, mut spans: Vec<(Span, usize)>) -> Vec<(Span, usize)> {
             let worth = |c: &char| if numeric && !whole { c.is_ascii_digit() } else { c.is_alphanumeric() };
             let printed = !whole && s.cat == Category::Address
                 && p.slice(a, b).split_whitespace().all(|w| rules::box_number(&w.to_lowercase()));
+            // The same for "14   T2771...   16": boxes either side of a value.
+            let apart = (a == s.start || p.slice(a.saturating_sub(3), a) == "   ") && (b == s.end || p.slice(b, (b + 3).min(p.chars.len())) == "   ");
+            let code = |w: &str| rules::box_number(w) || w.len() == 2 && w.bytes().all(|c| c.is_ascii_uppercase()) || w.len() == 3 && w.bytes().all(|c| c.is_ascii_digit());
+            let printed = printed || !whole && apart && p.slice(a, b).split_whitespace().all(code);
             if !printed && p.chars[a..b].iter().any(worth) {
                 kept.push((Span { start: a, end: b, ..s.clone() }, e));
             }

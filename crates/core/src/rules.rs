@@ -112,7 +112,7 @@ re! {
     SSN_MASKED = r"(?i)[x*•#]{3}[- ]?[x*•#]{2}[- ]?\d{4}\b";
     EIN = r"\b\d{2}-\d{7}\b";
     // Comb fields: one digit per box.
-    COMB = r"(?:^|[^\d\s.,]\s+|\n)((?:\d\s{1,3}){8}\d)(?:\s*$|\s+[^\d\s]|\n)";
+    COMB = r"(?m)(?:^ *|[^\d\s.,] +)((?:\d {1,3}){8}\d)(?: *$| +[^\d\s])";
     TIN_CONTEXT = r"(?i)\b(?:ssn|social security (?:no|number|#)|tin|itin|taxpayer id(?:entification)?(?: number| no\.?)?|ein|fein|employer id(?:entification)?(?: number| no\.?)?)\b[^\n\d]{0,20}(\d{2}-?\d{7}|\d{3}-?\d{2}-?\d{4}|\d{9})\b";
     LAST4_CONTEXT = r"(?i)\b(?:ssn|social security (?:number|no\.?)|tin)\b[^\n\d]{0,25}(\d{4})\b";
     PTIN = r"\bP\d{8}\b";
@@ -121,6 +121,8 @@ re! {
     STREET = r"(?i)\b\d{1,6}(?:-\d{1,4})?[a-z]? (?:(?:[nsew]|[ns][ew]|north|south|east|west)\.? )?(?:[a-z0-9][a-z0-9.'-]* ){1,4}?(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|court|ct|circle|cir|place|pl|parkway|pkwy|highway|hwy|terrace|ter|trail|trl|way|square|sq|loop|plaza|plz|pike|turnpike|tpke|alley|row|crossing|xing|crescent|cres|close|grove|gate|heights|concession|sideroad|common|mews|landing|bay|point)\b\.?(?: (?:[nsew]|[ns][ew])\b\.?)?(?:,? *(?:(?:apt|apartment|suite|ste|unit|floor|fl|rm|room|bldg)\b\.? *#? ?|# ?)[a-z0-9-]+)?";
     PO_BOX = r"(?i)\bP\.? ?O\.? ?Box \d+\b";
     CITY_ZIP = &format!(r"\b(?:(?:[A-Z][A-Za-z.'-]*) ){{0,3}}[A-Z][A-Za-z.'-]*,? (?:{STATES})\.?,? \d{{5}}(?:-\d{{4}})?\b");
+    // Form boxes side by side: city, state, ZIP, each in its own column.
+    CITY_COLUMNS = &format!(r"(?m)(?:^ *|   )([A-Z][A-Za-z.'-]*(?: [A-Z][A-Za-z.'-]*){{0,3}}) {{3}}(?i:{STATES}) {{3}}\d{{5}}(?:-\d{{4}})?\b");
     ROUTING = r"(?i)\b(?:routing|aba|rtn|transit)\b[^\n\d]{0,25}(\d{9})\b";
     BANK_ACCOUNT = r"(?i)\b(?:(?:bank |checking |savings |brokerage |loan )?(?:account|acct)\.?(?: ?(?:number|no\.?|num|#))?|loan (?:number|no\.?|#)|policy (?:number|no\.?|#)|iban)[ :#.]{1,6}([x*•]{2,}[- ]?\d{2,}|(?:\d[- ]?){6,20}\d|[A-Z]{2}\d[A-Z0-9]{6,30})\b";
     ENDING_IN = r"(?i)\b(?:ending(?: in)?|last (?:4|four)(?: digits)?|acct|a/c)[ :#.]*[x*•]*(\d{4})\b";
@@ -136,8 +138,11 @@ re! {
     LEDGER_NAME = r"\b(?i:(?:loans?|due|advances?|payable|receivable|notes? payable|notes? receivable|n/p|n/r|a/r|a/p) ?(?:(?:to|from)\b|[-:])|(?:distributions?|draws?|capital|contributions?|officer|guaranteed payments?|equity) ?[-:]|(?:member|partner|shareholder|owner|officer) ?[-:]?)[ -]*((?:[A-Z][a-z]+|[A-Z]{3,})(?:-[A-Z][a-z]+)?(?: (?:[A-Z]\. )?(?:[A-Z][a-z]+|[A-Z]{3,}))?)\b";
     ACCOUNT_ROW = r"(?m)^ *(?:\d{3,7}(?:[-.]\d{1,5}){0,3}) +[A-Za-z]";
     AMOUNT = r"^[(\-$]*\$?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?\)?[-%]?$|^[(\-$]*\d+\.\d{2}\)?-?$";
+    CANADIAN = r"(?i)canada revenue|canada\.ca|agence du revenu|social insurance";
+    // Printed on Form 8879: the Treasury's payment-cancellation line.
+    PUBLIC_PHONE = r"888-353-4537";
     OMB = r"(?i)\bOMB +No\.? *\d{4}-\d{4}";
-    PUBLIC = r"(?i)canada revenue agency|agence du revenu|revenu québec|service canada|receiver general|canada\.ca|\bcpp/qpp\b|\bomb\b|internal revenue service|department of (?:the )?(?:treasury|labor|revenue)|irs\.gov|social security administration|united states|u\.s\.|^irs$|franchise tax board|taxpayer advocate|^(?:form|schedule|pub|publication)\b";
+    PUBLIC = r"(?i)canada revenue agency|agence du revenu|revenu québec|service canada|receiver general|canada\.ca|\bcpp/qpp\b|\bomb\b|internal revenue service|department of (?:the )?(?:treasury|labor|revenue)|irs\.gov|social security administration|united states|u\.s\.|^irs$|franchise tax board|taxpayer advocate|\bt\d\w* (?:corporation|trust)$|^xyz co|^(?:form|schedule|pub|publication)\b";
 }
 
 /// Words that only ever appear in printed form text or account names, never
@@ -170,6 +175,21 @@ pub fn is_generic(name: &str) -> bool {
 pub fn box_number(s: &str) -> bool {
     let d = s.chars().take_while(char::is_ascii_digit).count();
     d <= 2 && matches!(s[d..].as_bytes(), [] | [b'a'..=b'z'])
+}
+
+/// Words a tax form prints in and around its boxes. Too ordinary to rule out
+/// in general, but when the model offers nothing else it is reading the form.
+const PRINTED: &[&str] = &[
+    "ordinary", "barter", "exchange", "code", "codes", "année", "mois", "year", "month", "hoh", "mfs", "mfj", "qss", "qw", "january", "february", "march",
+    "april", "may", "june", "july", "august", "september", "october", "november", "december", "you", "number", "currency", "ligne",
+];
+
+/// Nothing but box numbers and form wording, e.g. "5i September   5j October".
+pub fn is_printed(s: &str) -> bool {
+    s.split_whitespace().all(|w| {
+        let k = w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        box_number(&k) || looks_like_year(&k) || k.len() == 3 && k.bytes().all(|b| b.is_ascii_digit()) || PRINTED.contains(&k.as_str()) || is_generic(&k)
+    })
 }
 
 /// Narrow a span past leading and trailing form words ("Preparer Ann Lee").
@@ -266,23 +286,30 @@ pub fn find(p: &Page) -> Vec<Span> {
     whole(&SSN, Ssn, &mut out);
     whole(&SSN_MASKED, Ssn, &mut out);
     whole(&EIN, Ein, &mut out);
-    group(&COMB, Ssn, &mut out, &any);
+    group(&COMB, if CANADIAN.is_match(hay) { Sin } else { Ssn }, &mut out, &any);
     for c in TIN_CONTEXT.captures_iter(hay) {
         let m = c.get(1).unwrap();
         let lead = c.get(0).unwrap().as_str().to_lowercase();
         let cat = if lead.contains("ein") || lead.contains("employer") { Ein } else { Ssn };
         out.push(Span::new(p.char_at(m.start()), p.char_at(m.end()), cat, Source::Pattern));
     }
-    group(&LAST4_CONTEXT, Ssn, &mut out, &|s| !looks_like_year(s));
+    for c in LAST4_CONTEXT.captures_iter(hay) {
+        let (all, m) = (c.get(0).unwrap().as_str().to_lowercase(), c.get(1).unwrap());
+        // "PAYER'S TIN   OMB No. 1545-..." is a label beside a label.
+        if !looks_like_year(m.as_str()) && !all.contains("omb") && !all.contains("form") {
+            out.push(Span::new(p.char_at(m.start()), p.char_at(m.end()), Ssn, Source::Pattern));
+        }
+    }
     whole(&PTIN, Id, &mut out);
     whole(&TRUST_ACCOUNT, Id, &mut out);
     whole(&EMAIL, Email, &mut out);
-    for m in PHONE.find_iter(hay) {
+    for m in PHONE.find_iter(hay).filter(|m| !PUBLIC_PHONE.is_match(m.as_str())) {
         out.push(Span::new(p.char_at(m.start()), p.char_at(m.end()), Phone, Source::Pattern));
     }
     whole(&STREET, Address, &mut out);
     whole(&PO_BOX, Address, &mut out);
     whole(&CITY_ZIP, Address, &mut out);
+    group(&CITY_COLUMNS, Address, &mut out, &|s| !is_generic(s));
     group(&ROUTING, Account, &mut out, &any);
     group(&BANK_ACCOUNT, Account, &mut out, &any);
     group(&ENDING_IN, Account, &mut out, &|s| !looks_like_year(s));
@@ -422,6 +449,7 @@ mod tests {
         has("6200 Rent - 18 Dock Street", Category::Address, "18 Dock Street");
         has("42 Maple Ave Apt 3B", Category::Address, "42 Maple Ave Apt 3B");
         has("Austin, TX 78701", Category::Address, "Austin, TX 78701");
+        has("Sunnyside      wa      98944", Category::Address, "Sunnyside");
     }
 
     #[test]

@@ -16,7 +16,36 @@ Always review before sharing. Detection is good, not perfect.
 
 Names, companies, SSNs, EINs, SINs, Canadian business numbers, addresses, emails, phones, bank and account numbers, birth dates and other IDs. Amounts, account codes, states, provinces and ordinary dates stay visible.
 
-Recognised forms, whose key boxes are each checked: W-2, 1040, Schedule C, 1120-S, K-1 (1065, 1120-S, 1041), 1098, 1099, 8879, T4, T4A, T3, T5, T5013, T1 and T2. Anything else, such as a trial balance, goes through the general rules and the model. Scans are not read (no OCR).
+## Supported files
+
+| | Type | Notes |
+|---|---|---|
+| Input | PDF (`.pdf`) | Must contain real text. Password-protected files work once you enter the password. Scanned pages open but are not read (no OCR), so they are flagged for you to check. |
+| Output | PDF (`.pdf`) and text (`.txt`) | One of each per input file. |
+
+Word, Excel, CSV and image files are not supported. Save or print them to PDF first; a photo or scan saved as a PDF still can't be read.
+
+## Supported forms and versions
+
+Tested on the official blank forms, filled with invented people. Where a form has no 2025 edition, the one in force for 2025 was used.
+
+| Form | Versions tested |
+|---|---|
+| 1040 | 2021, 2022, 2024, 2025 |
+| 1040 Schedule C, 1120-S | 2025 |
+| Schedule K-1 (1065, 1120-S, 1041) | 2025 |
+| W-2 | 2025 |
+| 1098, 1099-NEC, 1099-MISC | Rev. April 2025 |
+| 1099-B, 1099-R | 2025 |
+| 1099-INT, 1099-DIV | Rev. January 2024 |
+| 1099-G, 1099-K | Rev. March 2024 |
+| 8879 | Rev. January 2021, Rev. December 2026 |
+| T1 (Ontario), T2, T3, T4, T4A, T5 | 2025 |
+| T5013 | 2021 (current edition) |
+
+Forms are recognised by their printed labels, not by year, so other years often work but have not been tested. Only the pages that hold names and numbers were filled in. Tax software can print its own layouts, so always review.
+
+Any other PDF, such as a trial balance, general ledger, bank statement or letter, goes through the general rules and the model. So does Quebec's RL-1, which is not recognised as a form.
 
 ## How the output is made safe
 
@@ -47,7 +76,7 @@ Put PDFs in a folder, each with an `x.truth.json` beside it: `{"hide": ["John Sm
 cargo run --release -p redact-cli -- eval path/to/folder
 ```
 
-`tests/make_*.py` generate invented examples from blank IRS forms (`pip install pypdf reportlab pillow pypdfium2`).
+`tests/make_*.py` generate invented examples from blank IRS forms (`pip install pypdf reportlab pillow pypdfium2`). `tests/make_2025.py` and `tests/make_1040_years.py` build the sets behind the table above and only need `pip install pypdf cryptography`; each says where its blank forms come from.
 
 ## Layout
 
