@@ -22,7 +22,7 @@ def draw(w,a,par,v,size=9):
         for i,l in enumerate(L):
             y=(H-size)/2+size*.2 if len(L)==1 and not ff&4096 else H-size-1-i*lead
             out.append(f"1 0 0 1 2 {y:.2f} Tm ({esc(l)}) Tj")
-    s=StreamObject(); s.set_data((f"/Tx BMC q BT /Helv {size:.1f} Tf 0 0 .5 rg "+" ".join(out)+" ET Q EMC").encode("cp1252"))
+    s=StreamObject(); s.set_data((f"/Tx BMC q BT /Helv {size:.1f} Tf 0 g "+" ".join(out)+" ET Q EMC").encode("cp1252"))
     font=DictionaryObject({N("/Type"):N("/Font"),N("/Subtype"):N("/Type1"),N("/BaseFont"):N("/Helvetica"),N("/Encoding"):N("/WinAnsiEncoding")})
     s.update({N("/Type"):N("/XObject"),N("/Subtype"):N("/Form"),N("/BBox"):ArrayObject([FloatObject(k) for k in (0,0,W,H)]),
       N("/Resources"):DictionaryObject({N("/Font"):DictionaryObject({N("/Helv"):font})})})

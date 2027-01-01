@@ -48,6 +48,8 @@ bindings! {
     FPDFText_ClosePage: fn(Ptr);
     FPDFText_CountChars: fn(Ptr) -> c_int;
     FPDFText_GetUnicode: fn(Ptr, c_int) -> c_uint;
+    FPDFText_GetFontInfo: fn(Ptr, c_int, *mut c_void, c_ulong, *mut c_int) -> c_ulong;
+    FPDFText_GetFontSize: fn(Ptr, c_int) -> c_double;
     FPDFText_IsGenerated: fn(Ptr, c_int) -> c_int;
     FPDFText_HasUnicodeMapError: fn(Ptr, c_int) -> c_int;
     FPDFText_GetCharAngle: fn(Ptr, c_int) -> c_float;
@@ -64,6 +66,7 @@ bindings! {
     FPDFPage_GetAnnot: fn(Ptr, c_int) -> Ptr;
     FPDFPage_CloseAnnot: fn(Ptr);
     FPDFAnnot_GetFormFieldValue: fn(Ptr, Ptr, *mut u16, c_ulong) -> c_ulong;
+    FPDFAnnot_GetRect: fn(Ptr, *mut [c_float; 4]) -> c_int;
     FPDFAnnot_GetFormFieldType: fn(Ptr, Ptr) -> c_int;
     FPDFDOC_InitFormFillEnvironment: fn(Ptr, *mut c_void) -> Ptr;
     FPDFDOC_ExitFormFillEnvironment: fn(Ptr);
@@ -131,6 +134,8 @@ pub struct RawChar {
     /// PDFium synthesised this (space or line break); it has no position.
     pub generated: bool,
     pub map_error: bool,
+    /// Index into `RawPage::fonts`.
+    pub font: usize,
 }
 
 pub struct RawPage {
@@ -139,6 +144,9 @@ pub struct RawPage {
     pub chars: Vec<RawChar>,
     /// Share of the page covered by embedded images, 0..=1.
     pub image_cover: f32,
+    /// Name and nominal size. Forms often set their own text at size 1 and
+    /// scale it, so the size tells typed text apart even in the same face.
+    pub fonts: Vec<String>,
 }
 
 /// 8-bit RGB, tightly packed.
@@ -152,7 +160,7 @@ pub struct Flattened {
     pub pdf: Vec<u8>,
     /// Text typed into fillable fields, per page. Used to confirm that the
     /// flattened page really exposes every value.
-    pub field_values: Vec<Vec<String>>,
+    pub field_values: Vec<Vec<(Rect, String)>>,
 }
 
 #[derive(Debug)]
@@ -318,8 +326,9 @@ impl Api {
         (self.FPDF_SaveAsCopy)(d, w, flags)
     }
 
-    unsafe fn field_values(&self, form: Ptr, page: Ptr) -> Vec<String> {
+    unsafe fn field_values(&self, form: Ptr, page: Ptr) -> Vec<(Rect, String)> {
         let mut out = vec![];
+        let (w, h) = ((self.FPDF_GetPageWidthF)(page), (self.FPDF_GetPageHeightF)(page));
         for i in 0..(self.FPDFPage_GetAnnotCount)(page) {
             let annot = (self.FPDFPage_GetAnnot)(page, i);
             if annot.is_null() {
@@ -332,7 +341,10 @@ impl Api {
                 (self.FPDFAnnot_GetFormFieldValue)(form, annot, buf.as_mut_ptr(), bytes);
                 let s: String = String::from_utf16_lossy(&buf).trim_matches('\0').trim().to_string();
                 if !s.is_empty() {
-                    out.push(s);
+                    // FS_RECTF is {left, top, right, bottom}.
+                    let mut r = [0f32; 4];
+                    (self.FPDFAnnot_GetRect)(annot, &mut r);
+                    out.push((self.to_view(page, w, h, r[0] as f64, r[3] as f64, r[2] as f64, r[1] as f64), s));
                 }
             }
             (self.FPDFPage_CloseAnnot)(annot);
@@ -359,7 +371,7 @@ impl Api {
     unsafe fn read_page(&self, page: Ptr) -> RawPage {
         let width = (self.FPDF_GetPageWidthF)(page);
         let height = (self.FPDF_GetPageHeightF)(page);
-        let mut chars = vec![];
+        let (mut chars, mut fonts) = (vec![], vec![]);
         let tp = (self.FPDFText_LoadPage)(page);
         if !tp.is_null() {
             let n = (self.FPDFText_CountChars)(tp);
@@ -391,7 +403,16 @@ impl Api {
                     }
                 }
                 let angle = (self.FPDFText_GetCharAngle)(tp, i) + turn;
+                let mut name = [0u8; 128];
+                let mut flags = 0;
+                let len = (self.FPDFText_GetFontInfo)(tp, i, name.as_mut_ptr() as *mut c_void, name.len() as c_ulong, &mut flags) as usize;
+                let name = format!("{} {:.0}", String::from_utf8_lossy(&name[..len.clamp(1, name.len()) - 1]), (self.FPDFText_GetFontSize)(tp, i));
+                let font = fonts.iter().position(|f| *f == name).unwrap_or_else(|| {
+                    fonts.push(name);
+                    fonts.len() - 1
+                });
                 chars.push(RawChar {
+                    font,
                     c,
                     rect,
                     rotated: angle.sin().abs() > 0.1 || angle.cos() < 0.0,
@@ -414,7 +435,7 @@ impl Api {
                 }
             }
         }
-        RawPage { width, height, chars, image_cover: (covered / (width * height).max(1.0)).min(1.0) }
+        RawPage { width, height, chars, fonts, image_cover: (covered / (width * height).max(1.0)).min(1.0) }
     }
 
     unsafe fn render(&self, page: Ptr, scale: f32) -> Result<Bitmap> {

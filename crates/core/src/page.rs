@@ -13,6 +13,8 @@ pub struct Word {
     pub size: f32,
     pub line: usize,
     pub rotated: bool,
+    /// Filled in by someone, as opposed to printed on the form.
+    pub typed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -46,6 +48,10 @@ pub struct Page {
     byte_to_char: Vec<u32>,
     pub flags: Vec<Flag>,
     pub form: Option<crate::classify::Classified>,
+    /// Fillable fields that held a value.
+    pub fields: Vec<Rect>,
+    /// Font of each word.
+    fonts: Vec<usize>,
 }
 
 fn canonical(c: char) -> char {
@@ -98,13 +104,14 @@ struct Proto {
     rect: Rect,
     size: f32,
     rotated: bool,
+    font: usize,
 }
 
 pub const PROBE_SCALE: f32 = 1.5;
 
 impl Page {
     /// `probe` is the page rendered at `PROBE_SCALE`.
-    pub fn build(raw: &RawPage, probe: &Bitmap, field_values: &[String]) -> Page {
+    pub fn build(raw: &RawPage, probe: &Bitmap, field_values: &[(Rect, String)]) -> Page {
         let mut flags = vec![];
         if raw.image_cover > 0.5 {
             flags.push(Flag::Scan);
@@ -139,7 +146,7 @@ impl Page {
                         }
                 });
             if !joins {
-                protos.push(Proto { chars: vec![], rect: rc.rect, size: 0.0, rotated: rc.rotated });
+                protos.push(Proto { chars: vec![], rect: rc.rect, size: 0.0, rotated: rc.rotated, font: rc.font });
                 open = true;
             }
             let p = protos.last_mut().unwrap();
@@ -177,16 +184,61 @@ impl Page {
             byte_to_char: vec![],
             flags,
             form: None,
+            fields: field_values.iter().map(|f| f.0).collect(),
+            fonts: vec![],
         };
         page.layout(protos);
         page.index();
+        page.tell_typed(&raw.fonts);
 
         let squash = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
         let all = squash(&page.hay);
-        if field_values.iter().any(|v| v.split_whitespace().map(squash).any(|w| !all.contains(&w))) {
+        if field_values.iter().any(|(_, v)| v.split_whitespace().map(squash).any(|w| !all.contains(&w))) {
             page.flags.push(Flag::MissingField);
         }
         page
+    }
+
+    /// Fillable forms say where values were typed. Printed copies don't, but
+    /// their values are nearly always set in a font the form itself doesn't
+    /// use, and a form's own fonts are full of form wording.
+    fn tell_typed(&mut self, fonts: &[String]) {
+        const WORDING: &[&str] = &[
+            "the", "of", "or", "if", "see", "for", "to", "in", "is", "from", "your", "this", "enter", "name", "address", "number", "date", "total", "form", "income", "line", "amount", "tax", "check",
+            "instructions", "schedule", "attach", "employer", "identification", "city", "signature", "return", "box", "du", "de", "le", "la", "des", "ou",
+        ];
+        if !self.fields.is_empty() {
+            for w in &mut self.words {
+                let (x, y) = (w.rect.cx(), w.rect.cy());
+                w.typed = self.fields.iter().any(|f| f.x0 - 2.0 <= x && x <= f.x1 + 2.0 && f.y0 - 2.0 <= y && y <= f.y1 + 2.0);
+            }
+            return;
+        }
+        // (form wording, all words) per font
+        let mut tally = vec![(0usize, 0usize); fonts.len()];
+        let mut vocabulary = tally.clone();
+        let mut total = vec![0usize; fonts.len()];
+        for (w, f) in self.words.iter().zip(&self.fonts) {
+            let t: String = self.chars[w.start..w.end].iter().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect();
+            let (form, all) = crate::forms::form_words(&self.chars[w.start..w.end].iter().collect::<String>());
+            vocabulary[*f] = (vocabulary[*f].0 + form, vocabulary[*f].1 + all);
+            // Box numbers are printed in every font.
+            total[*f] += !crate::rules::box_number(&t) as usize;
+            tally[*f].0 += WORDING.contains(&t.as_str()) as usize;
+            tally[*f].1 += t.chars().any(char::is_alphabetic) as usize;
+        }
+        // Without one clearly printed font there is nothing to compare with.
+        let clear = |(form, all): &(usize, usize)| *all >= 20 && form * 10 >= all * 8;
+        if !vocabulary.iter().any(clear) && !tally.iter().any(|(form, all)| *form >= 15 && form * 8 >= *all) {
+            return;
+        }
+        let symbols = |f: &str| ["dingbat", "symbol", "wingding", "universal"].iter().any(|s| f.to_lowercase().contains(s));
+        for (w, f) in self.words.iter_mut().zip(&self.fonts) {
+            let (form, all) = tally[*f];
+            // Headings set in a font of their own are form wording throughout.
+            let heading = vocabulary[*f].1 > 0 && vocabulary[*f].1 * 5 >= total[*f] * 4 && vocabulary[*f].0 * 10 >= vocabulary[*f].1 * 8;
+            w.typed = form * 12 <= all && !heading && !symbols(&fonts[*f]);
+        }
     }
 
     fn layout(&mut self, protos: Vec<Proto>) {
@@ -247,7 +299,8 @@ impl Page {
                 self.rects.push(Some(*r));
             }
             let end = self.chars.len();
-            self.words.push(Word { start, end, rect: w.rect, size: w.size, line, rotated: w.rotated });
+            self.words.push(Word { start, end, rect: w.rect, size: w.size, line, rotated: w.rotated, typed: false });
+            self.fonts.push(w.font);
         }
         self.lines.push((begin, self.chars.len()));
     }
@@ -329,6 +382,8 @@ impl Page {
             byte_to_char: vec![],
             flags: vec![],
             form: None,
+            fields: vec![],
+            fonts: vec![],
         };
         let protos = text
             .lines()
@@ -353,6 +408,7 @@ impl Page {
                         rect: bx(s).union(bx(i - 1)),
                         size: 9.0,
                         rotated: false,
+                        font: 0,
                     });
                 }
                 out

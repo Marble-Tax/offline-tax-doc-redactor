@@ -8,7 +8,7 @@ use crate::pdfium::{self, Rect};
 use crate::resolve::{self, Labels, Outcome};
 use crate::rules::{self, Category, Source, Span};
 use crate::vault::Record;
-use crate::{classify, forms};
+use crate::{captions, classify, forms};
 use anyhow::{bail, Context, Result};
 use regex::Regex;
 use serde::Serialize;
@@ -129,6 +129,7 @@ impl Session {
         }
         let total = raw_pages.len();
         let (mut pages, mut raw) = (vec![], vec![]);
+        let mut tax = false;
         for (i, r) in raw_pages.iter().enumerate() {
             progress(Progress { file: name.into(), page: i + 1, pages: total });
             let probe = pdfium::render(&flat.pdf, i, PROBE_SCALE.min(6000.0 / r.width.max(r.height)))?;
@@ -136,6 +137,19 @@ impl Session {
             let mut spans = rules::find(&page);
             let (typed, seen) = forms::find(&page);
             spans.extend(typed);
+            // Later pages of a return don't always name the form.
+            tax |= forms::is_tax_form(&page);
+            if tax {
+                let found = captions::find(&page);
+                // A box rule that ran across two neighbouring answers says
+                // less than the answers themselves.
+                spans.retain(|s| {
+                    let covered = |w: &crate::page::Word| found.iter().any(|f| f.start <= w.start && w.end <= f.end);
+                    let inside = || page.words.iter().filter(|w| w.start < s.end && s.start < w.end);
+                    !(s.src == Source::Form && s.full.is_none() && matches!(s.cat, Category::Address | Category::Company) && inside().count() > 0 && inside().all(covered))
+                });
+                spans.extend(found);
+            }
             page.form = classify::classify(&page).map(|f| classify::check(f, &seen));
             if page.form.as_ref().is_some_and(|f| f.incomplete()) {
                 page.flags.push(Flag::BoxCheck);
@@ -143,6 +157,8 @@ impl Session {
             if let Some(m) = model.as_deref_mut() {
                 spans.extend(m.find(&page)?);
             }
+            let wordy = |s: &Span| matches!(s.cat, Category::Person | Category::Company | Category::Address);
+            spans.retain(|s| !(tax && wordy(s) && (forms::is_wording(&page, s) || s.src != Source::Model && forms::is_figure(&page, s))));
             pages.push(page);
             raw.push(spans);
         }
