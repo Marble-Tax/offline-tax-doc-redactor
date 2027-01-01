@@ -1,0 +1,24 @@
+"""Mock CRA documents with the slips' bilingual labels. Same usage."""
+import runpy, sys, pathlib
+g = runpy.run_path(str(pathlib.Path(__file__).with_name("make_fixtures.py")))
+page = g["page"]; L = lambda *a: list(a)
+page("c-t4", [L((40, "Employer's name - Nom de l'employeur"), (330, "T4")), L((40, "Northern Pine Forestry Ltd."), (330, "2024  Statement of Remuneration Paid / État de la rémunération payée")), L((40, "88 Timber Road, Thunder Bay ON P7B 5E1"),), "",
+    L((40, "54 Employer's account number / Numéro de compte de l'employeur"), (330, "Employment income"), (460, "Income tax deducted")), L((60, "123456782RP0001"), (330, "14    64,210.55"), (460, "22    11,902.00")), "",
+    L((40, "Social insurance number"), (190, "Province of employment")), L((40, "Numéro d'assurance sociale"), (190, "Province d'emploi")), L((40, "12   046 454 286"), (190, "10  ON")), "",
+    L((40, "Employee's name and address - Nom et adresse de l'employé")), L((40, "Last name (in capital letters) - Nom de famille (en lettres moulées)"), (290, "First name - Prénom"), (390, "Initial - Initiale")),
+    L((40, "TREMBLAY"), (290, "Geneviève"), (390, "M")), L((40, "55 Elgin Crescent")), L((40, "Thunder Bay ON  P7A 2T4")), "", L((40, "44 Union dues"), (200, "612.00"))],
+    ["Northern Pine", "88 Timber Road", "P7B 5E1", "123456782RP0001", "046 454 286", "TREMBLAY", "Geneviève", "55 Elgin Crescent", "P7A 2T4"], ["64,210.55", "11,902.00", "612.00", "ON"], size=7.5, lead=11)
+page("c-t5", [L((40, "T5  Statement of Investment Income / État des revenus de placement  2024")), "", L((40, "24 Actual amount of eligible dividends"), (330, "1,820.40")), L((40, "13 Interest from Canadian sources"), (330, "402.17")), "",
+    L((40, "22 Recipient identification number / Numéro d'identification du bénéficiaire")), L((60, "130 692 544")), "", L((40, "Recipient's name (last name first) and address - Nom, prénom et adresse du bénéficiaire"), ), L((40, "SINGH, HARPREET")), L((40, "204 - 9120 Kingsway")), L((40, "Burnaby BC V5H 2G8")), "",
+    L((40, "Payer's name and address - Nom et adresse du payeur")), L((40, "Pacific Crest Credit Union")), L((40, "700 Granville Street")), L((40, "Vancouver BC V7Y 1K8")), "", "28 Account 12345-003-4471920"],
+    ["130 692 544", "SINGH", "HARPREET", "9120 Kingsway", "V5H 2G8", "Pacific Crest Credit Union", "700 Granville Street", "V7Y 1K8", "4471920"], ["1,820.40", "402.17"], size=8, lead=12)
+page("c-t1", ["T1 2024  Income Tax and Benefit Return   Canada Revenue Agency", "", L((40, "First name"), (230, "Last name"), (400, "Social insurance number (SIN)")), L((40, "Harpreet"), (230, "Singh"), (400, "130 692 544")), "",
+    L((40, "Mailing address (apartment - number, street)"), (400, "Date of birth (Year Month Day)")), L((40, "204 - 9120 Kingsway"), (400, "1984 07 19")), "", L((40, "City"), (230, "Prov./Terr."), (400, "Postal code")), L((40, "Burnaby"), (230, "BC"), (400, "V5H 2G8")), "",
+    L((40, "Their first name"), (400, "Their social insurance number")), L((40, "Manpreet"), (400, "046 454 286")), "", L((40, "Total income"), (100, "15000"), (540, "88,311.20", 1))],
+    ["Harpreet", "Singh", "130 692 544", "9120 Kingsway", "1984 07 19", "V5H 2G8", "Manpreet", "046 454 286"], ["88,311.20", "BC", "Total income"], size=8.5, lead=13)
+page("c-t2", ["T2 Corporation Income Tax Return   Canada Revenue Agency", "", L((40, "Business number (BN)  001")), L((60, "12345 6782 RC 0001")), "", L((40, "Corporation's name  002")), L((60, "Northern Pine Forestry Ltd.")), "", L((40, "Address of head office  010")), L((60, "88 Timber Road")), L((60, "Thunder Bay ON P7B 5E1")), "",
+    L((40, "Taxable income  360"), (540, "210,440", 1))], ["12345 6782 RC 0001", "Northern Pine Forestry", "88 Timber Road", "P7B 5E1"], ["210,440", "Taxable income"], size=9)
+page("c-tb", ["Northern Pine Forestry", "Trial Balance", "As at March 31, 2025", ""] + [L((54, a), (110, b), (440, c, 1)) for a, b, c in [("1000", "RBC Operating 4410", "55,120.10"), ("1210", "GST/HST receivable - 123456782 RT0001", "2,310.00"), ("2400", "Due to shareholder - G. Tremblay", "40,000.00"),
+    ("2450", "CRA payroll source deductions", "6,120.00"), ("5100", "Contract haulers - Lucien Beaudoin", "18,900.00")]], ["Northern Pine", "4410", "123456782", "Tremblay", "Lucien", "Beaudoin"], ["1000", "55,120.10", "2,310.00", "CRA payroll source deductions", "March 31, 2025"])
+page("c-french", ["Madame Geneviève Tremblay", "1420, rue Sainte-Catherine, app. 5", "Montréal (Québec) H3G 1P7", "", "Objet : avis de cotisation 2024. NAS : 046 454 286", "Le revenu net est de 64 210 $. Veuillez appeler Luc Gagnon au 514-555-0182."],
+    ["Geneviève", "Tremblay", "1420, rue Sainte-Catherine", "H3G 1P7", "046 454 286", "Luc", "Gagnon", "514-555-0182"], ["avis de cotisation 2024", "64 210 $"], size=10, lead=16)

@@ -1,0 +1,13 @@
+{
+  "name": "local-redactor",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "assets": "node scripts/fetch-assets.mjs",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

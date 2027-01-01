@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Local Redactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav role="tablist">
+    <button role="tab" id="tab-redact" aria-selected="true" aria-controls="redact">Redact</button>
+    <button role="tab" id="tab-restore" aria-selected="false" aria-controls="restore">Restore names</button>
+  </nav>
+  <p id="status" role="status"></p>
+  <div id="actions">
+    <button id="clear" hidden>Start over</button>
+    <button id="add">Add PDFs</button>
+    <select id="style" aria-label="Redaction style" hidden>
+      <option value="labels">Labels, for AI tools</option>
+      <option value="bars">Black bars</option>
+    </select>
+    <button id="export" class="primary" hidden>Save redacted files</button>
+  </div>
+</header>
+
+<main id="redact" role="tabpanel" aria-labelledby="tab-redact">
+  <section id="empty">
+    <h1>Drop PDFs here</h1>
+    <p>Add all of one client's files together. A name found in one is then hidden in every other.</p>
+    <button id="add2" class="primary">Choose PDFs</button>
+    <p class="quiet">Files are read on this computer and never uploaded.</p>
+  </section>
+  <aside id="files" aria-label="Files and pages" hidden></aside>
+  <section id="viewer" hidden>
+    <div id="notice" hidden></div>
+    <div id="sheet"><img id="image" alt="" draggable="false"><div id="marks"></div></div>
+  </section>
+  <aside id="panel" aria-label="What will be hidden" hidden>
+    <form id="term">
+      <label for="term-text">Hide another word or name everywhere</label>
+      <div class="row"><input id="term-text" autocomplete="off" spellcheck="false"><select id="term-cat" aria-label="Type"></select><button>Hide</button></div>
+    </form>
+    <div id="entities"></div>
+    <details id="kinds"><summary>Types to look for</summary><div id="kind-list"></div></details>
+  </aside>
+</main>
+
+<main id="restore" role="tabpanel" aria-labelledby="tab-restore" hidden>
+  <aside id="records" aria-label="Saved keys"></aside>
+  <section id="swap">
+    <label for="ai-text">Paste the AI tool's answer</label>
+    <textarea id="ai-text" spellcheck="false" placeholder="[PERSON_1] may claim the deduction…"></textarea>
+    <div class="row"><button id="do-restore" class="primary">Put real names back</button><button id="copy" hidden>Copy result</button><span id="restore-note" role="status"></span></div>
+    <label for="real-text">Result</label>
+    <textarea id="real-text" readonly></textarea>
+  </section>
+</main>
+
+<div id="menu" role="dialog" aria-label="Redaction options" hidden></div>
+<dialog id="ask"></dialog>
+<script src="app.js"></script>
+</body>
+</html>
