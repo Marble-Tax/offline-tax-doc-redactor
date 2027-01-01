@@ -1,1 +1,13 @@
-{ "bundle": { "targets": ["app", "dmg"], "macOS": { "minimumSystemVersion": "13.4", "signingIdentity": "-" } } }
+{
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "13.4",
+      "signingIdentity": "-",
+      "hardenedRuntime": false
+    }
+  }
+}

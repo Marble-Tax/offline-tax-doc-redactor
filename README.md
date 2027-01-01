@@ -37,7 +37,7 @@ yarn build    # make an installer for this computer
 
 `.github/workflows/build.yml` builds both installers: run **Build installers** from the Actions tab. Windows is x64. Mac is Apple Silicon only, because ONNX Runtime no longer ships Intel Mac builds.
 
-Installers are unsigned until you add certificates, so Windows SmartScreen and macOS Gatekeeper will warn. See Tauri's guides for [Windows](https://v2.tauri.app/distribute/sign/windows/) and [macOS](https://v2.tauri.app/distribute/sign/macos/) signing.
+Installers are unsigned until you add certificates, so Windows SmartScreen and macOS Gatekeeper will warn. The Mac hardened runtime is off because an app without a team ID can't load its bundled PDFium with it on. When you add an Apple certificate, set `hardenedRuntime` to `true` (notarization requires it), sign `libpdfium.dylib` with the same certificate, and update the flag check in `build.yml`. See Tauri's guides for [Windows](https://v2.tauri.app/distribute/sign/windows/) and [macOS](https://v2.tauri.app/distribute/sign/macos/) signing.
 
 ## Measuring accuracy
 

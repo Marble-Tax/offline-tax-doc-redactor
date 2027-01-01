@@ -35,6 +35,9 @@ jobs:
           app="$RUNNER_TEMP/Offline Tax Doc Redactor.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | grep -E "flags|Signature"
+          # Ad-hoc signing has no team ID, so with the hardened runtime a real Mac
+          # refuses to load PDFium. Runners don't enforce that; check the flag.
+          if codesign -dv "$app" 2>&1 | grep -q "flags=.*runtime"; then echo "hardened runtime is on without a team ID"; exit 1; fi
           export SELF_TEST_OUT="$RUNNER_TEMP/self-test.txt"
           "$app/Contents/MacOS/offline-tax-doc-redactor" --self-test || true
           cat "$SELF_TEST_OUT"; grep -qx OK "$SELF_TEST_OUT"
