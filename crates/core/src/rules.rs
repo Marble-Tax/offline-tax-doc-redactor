@@ -121,6 +121,8 @@ re! {
     STREET = r"(?i)\b\d{1,6}(?:-\d{1,4})?[a-z]? (?:(?:[nsew]|[ns][ew]|north|south|east|west)\.? )?(?:[a-z0-9][a-z0-9.'-]* ){1,4}?(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|court|ct|circle|cir|place|pl|parkway|pkwy|highway|hwy|terrace|ter|trail|trl|way|square|sq|loop|plaza|plz|pike|turnpike|tpke|alley|row|crossing|xing|crescent|cres|close|grove|gate|heights|concession|sideroad|common|mews|landing|bay|point)\b\.?(?: (?:[nsew]|[ns][ew])\b\.?)?(?:,? *(?:(?:apt|apartment|suite|ste|unit|floor|fl|rm|room|bldg)\b\.? *#? ?|# ?)[a-z0-9-]+)?";
     PO_BOX = r"(?i)\bP\.? ?O\.? ?Box \d+\b";
     CITY_ZIP = &format!(r"\b(?:(?:[A-Z][A-Za-z.'-]*) ){{0,3}}[A-Z][A-Za-z.'-]*,? (?:{STATES})\.?,? \d{{5}}(?:-\d{{4}})?\b");
+    // Form boxes side by side: city, state, ZIP, each in its own column.
+    CITY_COLUMNS = &format!(r"(?m)(?:^ *|   )([A-Z][A-Za-z.'-]*(?: [A-Z][A-Za-z.'-]*){{0,3}}) {{3}}(?i:{STATES}) {{3}}\d{{5}}(?:-\d{{4}})?\b");
     ROUTING = r"(?i)\b(?:routing|aba|rtn|transit)\b[^\n\d]{0,25}(\d{9})\b";
     BANK_ACCOUNT = r"(?i)\b(?:(?:bank |checking |savings |brokerage |loan )?(?:account|acct)\.?(?: ?(?:number|no\.?|num|#))?|loan (?:number|no\.?|#)|policy (?:number|no\.?|#)|iban)[ :#.]{1,6}([x*•]{2,}[- ]?\d{2,}|(?:\d[- ]?){6,20}\d|[A-Z]{2}\d[A-Z0-9]{6,30})\b";
     ENDING_IN = r"(?i)\b(?:ending(?: in)?|last (?:4|four)(?: digits)?|acct|a/c)[ :#.]*[x*•]*(\d{4})\b";
@@ -283,6 +285,7 @@ pub fn find(p: &Page) -> Vec<Span> {
     whole(&STREET, Address, &mut out);
     whole(&PO_BOX, Address, &mut out);
     whole(&CITY_ZIP, Address, &mut out);
+    group(&CITY_COLUMNS, Address, &mut out, &|s| !is_generic(s));
     group(&ROUTING, Account, &mut out, &any);
     group(&BANK_ACCOUNT, Account, &mut out, &any);
     group(&ENDING_IN, Account, &mut out, &|s| !looks_like_year(s));
@@ -422,6 +425,7 @@ mod tests {
         has("6200 Rent - 18 Dock Street", Category::Address, "18 Dock Street");
         has("42 Maple Ave Apt 3B", Category::Address, "42 Maple Ave Apt 3B");
         has("Austin, TX 78701", Category::Address, "Austin, TX 78701");
+        has("Sunnyside      wa      98944", Category::Address, "Sunnyside");
     }
 
     #[test]

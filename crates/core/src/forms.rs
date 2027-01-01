@@ -33,6 +33,10 @@ enum Kind {
     FirstRow,
     LastRow,
     SsnRow,
+    /// Dependents as a table with headings on top, one person per line.
+    DependentColumn,
+    /// May have unrelated printed text to its right.
+    Zip,
     /// Not sensitive; only marks where a neighbouring value ends.
     Stop,
     /// More printed text belonging to a label; not a boundary either.
@@ -60,8 +64,13 @@ static ANCHORS: LazyLock<Vec<Anchor>> = LazyLock::new(|| {
     // Earlier entries win when two labels overlap.
     let table: &[(&str, Kind, Place)] = &[
         // 1040
-        (r"(?:if a joint return, )?(?:your|spouse's) first name and (?:middle )?initial", First, Below(17.0, 220.0)),
-        (r"\(1\) *first name(?: +last name)?", FirstRow, Right(440.0)),
+        (r"(?:if (?:a )?joint return, )?(?:your|spouse's) first name and (?:middle )?initial", First, Below(17.0, 220.0)),
+        // Up to 2024 dependents are listed downwards; the 2025 form lists them
+        // across, with "(2) Last name" as its second row (see `find`).
+        (r"\(1\) *first name +last name", DependentColumn, Below(52.0, 185.0)),
+        (r"\(2\) *social security(?: number)?", Ssn, Below(62.0, 125.0)),
+        (r"\(3\) *relationship(?: to you)?", Stop, Right(0.0)),
+        (r"\(1\) *first name", FirstRow, Right(440.0)),
         (r"\(2\) *last name", LastRow, Right(440.0)),
         (r"\(3\) *ssn", SsnRow, Right(440.0)),
         (r"social security number \(ssn\)", Ssn, Below(18.0, 130.0)),
@@ -131,7 +140,7 @@ static ANCHORS: LazyLock<Vec<Anchor>> = LazyLock::new(|| {
         (r"firm's name", Company, Right(330.0)),
         (r"firm's address", Address, Right(330.0)),
         (r"firm's ein", Ein, Right(100.0)),
-        (r"zip or foreign code", Address, Below(18.0, 70.0)),
+        (r"zip or foreign code", Zip, Below(18.0, 70.0)),
         (r"province, country, zip or foreign postal code,? and telephone no\.?", Printed, Right(0.0)),
         (r"(?:taxpayer|spouse)'s name", Name, Below(18.0, 390.0)),
         (r"i authorize(?: \(ero firm\))?|ero firm name", Company, Right(190.0)),
@@ -141,7 +150,7 @@ static ANCHORS: LazyLock<Vec<Anchor>> = LazyLock::new(|| {
         (r"email address", Email, Right(270.0)),
         // Generic fragments, last
         (r"last name", Last, Below(17.0, 190.0)),
-        (r"zip code", Address, Below(17.0, 135.0)),
+        (r"zip code", Zip, Below(17.0, 135.0)),
         (r"your occupation|spouse's occupation|your signature|suff\.|date incorporated|selection effective date|foreign country name|foreign province/state/county|foreign postal code|locality name|state income tax|state wages, tips, etc\.|wages, tips, other comp(?:ensation|\.)?|federal income tax withheld|2nd tin not\.|irs center where partnership filed return:?|check if this is a publicly traded|presidential election campaign|see instructions for box 12|void|for official use only|omb no\. \d{4}-\d{4}|personal identification|what type of entity", Stop, Right(0.0)),
         (r"(?:their )?first name(?: and (?:middle )?initials?(?:\(s\))?)?", First, Below(18.0, 170.0)),
         (r"postal code|code postal", Address, Below(20.0, 80.0)),
@@ -156,6 +165,8 @@ static ANCHORS: LazyLock<Vec<Anchor>> = LazyLock::new(|| {
 static BN_TAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:\d{5,9})?R[CMPRTZ](?:\d{4})?$").unwrap());
 /// Slips that print "Last name / First name / Initial" above one wide box.
 static SURNAME_FIRST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)last name +\((?:in +capital|print|first)|nom de famille").unwrap());
+
+static DEPENDENTS_ACROSS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\(2\) *last name").unwrap());
 
 static IS_TAX_FORM: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\bform +(?:\d{3,4}|w-\d|ss-\d)|\bschedule +(?:[a-z]|[k1-8]-?\d?)\b|wage and tax statement|omb +no\.|internal revenue service|canada revenue agency|agence du revenu|statement of remuneration|statement of investment income|revenu québec|relevé|\bt(?:1|2|3|4|4a|4e|5|5013|5008|2125|2202|183|1135)\b|\bw-2\b|\b1099-|\b1098\b").unwrap()
@@ -187,6 +198,12 @@ pub fn find(p: &Page) -> (Vec<Span>, Vec<Seen>) {
             if let Some(rect) = p.boxes(s, e).into_iter().reduce(Rect::union) {
                 hits.push(Hit { kind: a.kind, place: a.place, start: s, end: e, rect });
             }
+        }
+    }
+
+    if DEPENDENTS_ACROSS.is_match(&p.hay) {
+        for h in hits.iter_mut().filter(|h| h.kind == Kind::DependentColumn) {
+            (h.kind, h.place) = (Kind::FirstRow, Place::Right(440.0));
         }
     }
 
@@ -357,8 +374,29 @@ fn take(
                 }
             }
         }
-        Kind::Address => {
-            for r in rows(words) {
+        Kind::DependentColumn => {
+            let inside: Vec<&Word> = words.iter().copied().filter(|w| w.rect.x0 > label.x0 - 8.0).collect();
+            for r in rows(&inside) {
+                // "1a Total amount from...": the income lines have begun.
+                if rules::box_number(&txt(r[0])) {
+                    break;
+                }
+                let r: Vec<&Word> = r.into_iter().filter(namey).collect();
+                if r.is_empty() {
+                    continue;
+                }
+                let (s, e) = bounds(&r);
+                let mut person = Span::new(s, e, Category::Person, Source::Form);
+                person.full = Some(p.slice(s, e).split_whitespace().collect::<Vec<_>>().join(" "));
+                out.push(person);
+            }
+        }
+        Kind::Address | Kind::Zip => {
+            for mut r in rows(words) {
+                if kind == Kind::Zip {
+                    let next_column = (1..r.len()).find(|i| r[*i].rect.x0 - r[i - 1].rect.x1 > 9.0 && r[..*i].iter().any(|w| has_digit(&txt(w))));
+                    r.truncate(next_column.unwrap_or(r.len()));
+                }
                 let (s, e) = bounds(&r);
                 let t = p.slice(s, e);
                 let printed = r.iter().all(|w| rules::box_number(&txt(w))) && label.width() > 40.0;
@@ -475,5 +513,44 @@ fn pair_names(p: &Page, firsts: Vec<(Rect, usize, usize)>, lasts: Vec<(Rect, usi
         if !used[i] {
             out.push(Span::new(*s, *e, Category::Person, Source::Form));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(text: &str) -> Vec<(String, Category)> {
+        let p = Page::from_text(text);
+        find(&p).0.iter().map(|s| (p.slice(s.start, s.end), s.cat)).collect()
+    }
+
+    #[test]
+    fn dependents_listed_down() {
+        let got = found(
+            "Form 1040\n(1) First name   Last name    (2) Social security number   (3) Relationship to you   Child tax credit\n\
+             Ariel Noble                   444444444                    Daughter\n\
+             Theo James       Vance        555-55-5555                  Nephew\n\
+             1a  Total amount from Forms",
+        );
+        let want = [("Ariel Noble", Category::Person), ("Theo James       Vance", Category::Person), ("444444444", Category::Ssn), ("555-55-5555", Category::Ssn)];
+        assert_eq!(got.len(), want.len(), "{got:?}");
+        for (t, c) in want {
+            assert!(got.iter().any(|(s, k)| *k == c && s.split_whitespace().eq(t.split_whitespace())), "{t}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn dependents_listed_across() {
+        let got = found("Form 1040\n(1) First name   Emma      Liam\n(2) Last name    Smith     Ortiz\n(3) SSN          412559081     523018877");
+        for t in ["Emma", "Liam", "Smith", "Ortiz", "412559081", "523018877"] {
+            assert!(got.iter().any(|g| g.0 == t), "{t}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn zip_stops_at_the_next_column() {
+        let got = found("Form 1040\nZIP code     to this fund. Checking a\n98944     box below will not");
+        assert_eq!(got, [("98944".to_string(), Category::Address)]);
     }
 }
