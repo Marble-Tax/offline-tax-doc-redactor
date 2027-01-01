@@ -23,6 +23,8 @@ jobs:
       - run: yarn install --frozen-lockfile
       - run: yarn assets
       - run: cargo test --release -p redactor-core
+      - name: Redact sample files with the real model
+        run: cargo run --release -p redact-cli -- eval tests/smoke
       - run: yarn build
       - uses: actions/upload-artifact@v4
         with:

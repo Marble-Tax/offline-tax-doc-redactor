@@ -112,6 +112,9 @@ fn main() -> Result<()> {
                 println!("{}: missed {missed:?}  over-redacted {lost:?}", f.file_name().unwrap().to_string_lossy());
             }
             println!("\nhidden {hid}/{want}   kept {stayed}/{keep}   {pages} pages in {:.1?}", t0.elapsed());
+            if want == 0 || hid < want {
+                bail!("{} of {want} values were not hidden", want - hid);
+            }
         }
         other => bail!("unknown command {other}"),
     }
