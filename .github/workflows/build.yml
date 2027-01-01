@@ -26,6 +26,31 @@ jobs:
       - name: Redact sample files with the real model
         run: cargo run --release -p redact-cli -- eval tests/smoke
       - run: yarn build
+      - name: Install and start the packaged app (Mac)
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" target/release/bundle/dmg/*.dmg
+          ditto "$RUNNER_TEMP/dmg/Offline Tax Doc Redactor.app" "$RUNNER_TEMP/Offline Tax Doc Redactor.app"
+          app="$RUNNER_TEMP/Offline Tax Doc Redactor.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E "flags|Signature"
+          export SELF_TEST_OUT="$RUNNER_TEMP/self-test.txt"
+          "$app/Contents/MacOS/offline-tax-doc-redactor" --self-test || true
+          cat "$SELF_TEST_OUT"; grep -qx OK "$SELF_TEST_OUT"
+      - name: Install and start the packaged app (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $setup = Get-Item target/release/bundle/nsis/*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter offline-tax-doc-redactor.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "the installed app was not found" }
+          $env:SELF_TEST_OUT = "$env:RUNNER_TEMP\self-test.txt"
+          Start-Process $exe.FullName -ArgumentList '--self-test' -Wait
+          $r = Get-Content $env:SELF_TEST_OUT; $r
+          if ($r -ne 'OK') { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: offline-tax-doc-redactor-${{ matrix.name }}

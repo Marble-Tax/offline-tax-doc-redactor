@@ -212,6 +212,14 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            // For build checks: prove the installed app can load everything.
+            if std::env::args().any(|a| a == "--self-test") {
+                let result = setup(app).and_then(|s| Model::load(&s.model_dir).map(drop));
+                if let Some(out) = std::env::var_os("SELF_TEST_OUT") {
+                    std::fs::write(out, result.as_ref().map_or_else(|e| format!("FAILED {e:#}"), |_| "OK".into()))?;
+                }
+                std::process::exit(result.is_err() as i32);
+            }
             let state = setup(app).inspect_err(|e| {
                 app.dialog().message(format!("{e:#}")).title("Offline Tax Doc Redactor can't start").blocking_show();
             })?;
