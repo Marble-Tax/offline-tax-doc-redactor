@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Local Redactor",
+  "productName": "Offline Tax Doc Redactor",
   "version": "0.1.0",
-  "identifier": "app.localredactor.desktop",
+  "identifier": "app.offlinetaxdocredactor.desktop",
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "Local Redactor", "width": 1360, "height": 860, "minWidth": 980, "minHeight": 600 }],
+    "windows": [{ "title": "Offline Tax Doc Redactor", "width": 1360, "height": 860, "minWidth": 980, "minHeight": 600 }],
     "security": {
       "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src ipc: http://ipc.localhost"
     }

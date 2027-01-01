@@ -171,7 +171,7 @@ fn unhex(s: &str) -> Option<[u8; 32]> {
 /// The vault key lives in Keychain (Mac) or Credential Manager (Windows).
 #[cfg(any(windows, target_os = "macos"))]
 fn vault_key(_: &Path) -> Result<[u8; 32]> {
-    let entry = keyring::Entry::new("Local Redactor", "label-key")?;
+    let entry = keyring::Entry::new("Offline Tax Doc Redactor", "label-key")?;
     match entry.get_password() {
         Ok(s) => unhex(&s).ok_or_else(|| anyhow!("the stored key is damaged")),
         Err(keyring::Error::NoEntry) => {
@@ -213,12 +213,12 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let state = setup(app).inspect_err(|e| {
-                app.dialog().message(format!("{e:#}")).title("Local Redactor can't start").blocking_show();
+                app.dialog().message(format!("{e:#}")).title("Offline Tax Doc Redactor can't start").blocking_show();
             })?;
             app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![pick_files, add_files, view, page_image, edit, export, records, delete_record, restore_text])
         .run(tauri::generate_context!())
-        .expect("Local Redactor could not start");
+        .expect("Offline Tax Doc Redactor could not start");
 }

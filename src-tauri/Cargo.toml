@@ -1,5 +1,5 @@
 [package]
-name = "local-redactor"
+name = "offline-tax-doc-redactor"
 version.workspace = true
 edition.workspace = true
 

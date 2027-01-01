@@ -1,4 +1,4 @@
-# Local Redactor
+# Offline Tax Doc Redactor
 
 A desktop app for Windows and Mac that hides personal data in tax PDFs before they go to an AI tool. Everything runs on the computer: the detection model is inside the app and no document leaves the machine.
 
