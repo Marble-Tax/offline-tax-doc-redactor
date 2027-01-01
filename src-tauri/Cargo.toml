@@ -2,6 +2,7 @@
 name = "offline-tax-doc-redactor"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

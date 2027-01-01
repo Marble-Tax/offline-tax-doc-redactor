@@ -2,6 +2,7 @@
 //! network connection, and nothing writes document text anywhere except the
 //! redacted outputs and the encrypted label vault.
 
+pub mod captions;
 pub mod classify;
 pub mod export;
 pub mod forms;

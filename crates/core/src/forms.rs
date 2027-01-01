@@ -198,7 +198,7 @@ static DISREGARDED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?im)^(?:\S{
 static DEPENDENTS_ACROSS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\(2\) *last name").unwrap());
 
 static IS_TAX_FORM: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\bform +(?:\d{3,4}|w-\d|ss-\d)|\bschedule +(?:[a-z]|[k1-8]-?\d?)\b|wage and tax statement|omb +no\.|internal revenue service|canada revenue agency|agence du revenu|statement of remuneration|statement of investment income|revenu québec|relevé|\bt(?:1|2|3|4|4a|4e|5|5013|5008|2125|2202|183|1135)\b|\bw-2\b|\b1099-|\b1098\b").unwrap()
+    Regex::new(r"(?i)\bform +(?:\d{3,4}|w-\d|ss-\d)|\bschedule +(?:[a-z]|[k1-8]-?\d?)\b|wage and tax statement|omb +no\.|internal revenue service|protected b when completed|canada\.ca/|\b[a-z]{1,3}\d{1,4}(?:[ -][a-z0-9]+)? e \(\d\d\)|canada revenue agency|agence du revenu|statement of remuneration|statement of investment income|revenu québec|relevé|\bt(?:1|2|3|4|4a|4e|5|5013|5008|2125|2202|183|1135)\b|\bw-2\b|\b1099-|\b1098\b").unwrap()
 });
 
 struct Hit {
@@ -357,6 +357,51 @@ fn bounds(r: &[&Word]) -> (usize, usize) {
     (r[0].start, r[r.len() - 1].end)
 }
 
+/// Words on forms that are also names of people.
+const ALSO_NAMES: &[&str] = &[
+    "april", "art", "august", "austin", "baker", "bill", "black", "bond", "brown", "case", "cash", "charlotte", "church", "day", "field", "fields", "frank", "good", "grant", "green", "hill", "home",
+    "house", "jackson", "jane", "john", "june", "king", "lake", "land", "lane", "lee", "long", "major", "mark", "martin", "mary", "may", "minor", "north", "page", "park", "power", "price", "rich",
+    "robert", "rose", "sale", "short", "small", "smith", "stone", "summer", "ward", "wells", "west", "white", "will", "wood", "young",
+];
+
+static FORM_WORDS: LazyLock<std::collections::HashSet<&str>> = LazyLock::new(|| include_str!("form_words.txt").lines().collect());
+
+/// On a page where typed text can be told apart: nothing in this range was
+/// typed, and all of it is wording that forms print.
+pub fn is_wording(p: &Page, s: &Span) -> bool {
+    let inside = || p.words.iter().filter(|w| w.start < s.end && s.start < w.end);
+    if !p.words.iter().any(|w| w.typed) || inside().any(|w| w.typed) {
+        return false;
+    }
+    // People and banks are named with everyday words too: Grant Long, First
+    // National Bank. When in doubt it stays hidden.
+    let t = p.slice(s.start, s.end);
+    let words: Vec<&str> = t.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).collect();
+    let titled = words.iter().all(|w| w.starts_with(|c: char| !c.is_lowercase()));
+    if titled && (has_company_suffix(&t) || words.len() <= 3 && words.iter().any(|w| ALSO_NAMES.contains(&w.to_lowercase().trim_matches(|c: char| !c.is_alphabetic())))) {
+        return false;
+    }
+    // A sentence gives itself away even with an unusual word in it.
+    let (form, all) = form_words(&p.slice(s.start, s.end));
+    form == all || all >= 4 && form * 5 >= all * 3
+}
+
+/// A line number and an amount, e.g. "1   948,205".
+pub fn is_figure(p: &Page, s: &Span) -> bool {
+    let t = p.slice(s.start, s.end);
+    let amount = |w: &str| rules::is_amount(w) && w.contains([',', '.', '$']);
+    // Dot leaders run up to the amount.
+    let words = || t.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric));
+    words().any(amount) && words().all(|w| amount(w) || rules::box_number(w) || w.len() == 3 && w.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// (words that forms print, all words)
+pub fn form_words(s: &str) -> (usize, usize) {
+    let s = s.replace('\u{2019}', "'").to_lowercase();
+    let words = || s.split(|c: char| !c.is_alphabetic() && c != '\'').filter(|w| w.chars().count() > 1);
+    (words().filter(|w| FORM_WORDS.contains(w)).count(), words().count())
+}
+
 /// Wording printed in and around name boxes. Inside one, anything else is a
 /// name, even if it is also an everyday word: people are called Long or Case.
 fn is_label(s: &str) -> bool {
@@ -461,6 +506,7 @@ fn take(
             out.push(Span::new(s, e, cat, Source::Form));
         }
     };
+    let figure = |w: &&Word| rules::is_amount(&txt(w)) && txt(w).contains([',', '.', '$']);
     let namey = |w: &&Word| {
         let t = txt(w);
         t.chars().any(char::is_alphabetic) && !has_digit(&t) && !t.contains('@')
@@ -517,7 +563,7 @@ fn take(
                             n.full = Some(format!("{} {}", given.split_whitespace().collect::<Vec<_>>().join(" "), last.trim()));
                         }
                     }
-                } else if !is_generic(&t) {
+                } else if !is_generic(&t) && !r.iter().all(|w| rules::box_number(&txt(w)) || figure(w)) {
                     seen_address = true;
                     push(r, Category::Address, out);
                 }
@@ -569,7 +615,7 @@ fn take(
                 }
                 let (s, e) = bounds(&r);
                 let t = p.slice(s, e);
-                let printed = r.iter().all(|w| rules::box_number(&txt(w))) && label.width() > 40.0;
+                let printed = r.iter().all(|w| rules::box_number(&txt(w)) || figure(w)) && (label.width() > 40.0 || r.iter().any(figure));
                 if !printed && !is_generic(&t) && t.chars().any(|c| c.is_ascii_digit() || c.is_uppercase()) {
                     push(&r, Category::Address, out);
                 }
@@ -790,5 +836,15 @@ mod tests {
         for n in ["Will", "Long", "First National Bank"] {
             assert!(got.iter().any(|g| g.0 == n), "{n}: {got:?}");
         }
+    }
+
+    #[test]
+    fn only_form_wording_is_dropped() {
+        let mut p = Page::from_text("Grant Long\nFirst National Bank\nGeneral Information\nschedules, statements, or any other\nAda Quill");
+        for w in &mut p.words {
+            w.typed = w.line == 4;
+        }
+        let dropped: Vec<bool> = p.lines.iter().map(|(s, e)| is_wording(&p, &Span::new(*s, *e, Category::Person, Source::Form))).collect();
+        assert_eq!(dropped, [false, false, true, true, false]);
     }
 }

@@ -27,23 +27,40 @@ Word, Excel, CSV and image files are not supported. Save or print them to PDF fi
 
 ## Supported forms and versions
 
-Tested on the official blank forms, filled with invented people. Where a form has no 2025 edition, the one in force for 2025 was used.
+Tested on the official blank forms, filled with invented people, as fillable files and as flattened printouts. "2024 and newer" means every edition published since tax year 2024, or the one still in force where the form isn't reissued each year.
 
-| Form | Versions tested |
-|---|---|
-| 1040 | 2021, 2022, 2024, 2025 |
-| 1040 Schedule C, 1120-S | 2025 |
-| Schedule K-1 (1065, 1120-S, 1041) | 2025 |
-| W-2 | 2025 |
-| 1098, 1099-NEC, 1099-MISC | Rev. April 2025 |
-| 1099-B, 1099-R | 2025 |
-| 1099-INT, 1099-DIV | Rev. January 2024 |
-| 1099-G, 1099-K | Rev. March 2024 |
-| 8879 | Rev. January 2021, Rev. December 2026 |
-| T1 (Ontario), T2, T3, T4, T4A, T5 | 2025 |
-| T5013 | 2021 (current edition) |
+**United States**
 
-Forms are recognised by their printed labels, not by year, so other years often work but have not been tested. Only the pages that hold names and numbers were filled in. Tax software can print its own layouts, so always review.
+| | Forms | Versions tested |
+|---|---|---|
+| Individual | 1040 | 2021, 2022, 2024 and newer |
+| | 1040 Schedules C, E, F, SE | 2024 and newer |
+| Corporation | 1120, 1120-S, 1120-F, 1120-H, 1120-X, Schedules D, G, K-2, K-3, M-3, PH | 2024 and newer |
+| Partnership | 1065, 1065-X, Schedules B-1, D, K-2, K-3 | 2024 and newer |
+| Estate, trust, nonprofit | 1041, 990, 990-EZ, 990-T, 4720, 5500-EZ | 2024 and newer |
+| Schedule K-1 | 1065, 1120-S, 1041 | 2024 and newer |
+| Attached to returns | 461, 851, 982, 1122, 1125-A, 1125-E, 2220, 3800, 4136, 4255, 4562, 4797, 5884, 6252, 6765, 7203, 8082, 8283, 8308, 8586, 8594, 8824, 8825, 8846, 8886, 8918, 8938, 8941, 8949, 8974, 8990, 8995, 8995-A | 2024 and newer |
+| International | 1042, 1042-S, 5471, 5472, 8858, 8865 | 2024 and newer |
+| Elections and extensions | 1128, 1138, 1139, 2553, 3115, 4466, 4868, 7004, 8050, 8716, 8809, 8822-B, 8832, SS-4 | 2024 and newer |
+| Payroll and excise | 720, 940, 941, 941-X, 943, 944, 945, 2290, W-2, W-2G, W-3, W-4, W-9, 1094-B, 1094-C, 1095-B, 1095-C | 2024 and newer |
+| Information returns | 1096, 1098, 1098-F, 1099-B, C, DA, DIV, G, INT, K, MISC, NEC, OID, R, S, 3921, 5498 | 2024 and newer |
+| Signing and authority | 2848, 8453-PE, 8655, 8821, 8879, 8879-CORP, 8879-PE, 8879-S, 8879-F | 2024 and newer |
+
+**Canada**
+
+| | Forms | Versions tested |
+|---|---|---|
+| Individual | T1 (Ontario), TD1, T2200 | 2024 and newer (T1: 2025) |
+| Corporation | T2, T2 Short, T2 Schedules 1 to 8, 24, 25, 28, 31, 49, 50, 53, 54, 55, 88, 100, 125, 141, T183CORP | 2024 and newer, or the edition in force |
+| Business and property income | T2125, T2042, T776 | 2024 and newer |
+| Partnership, trust, nonprofit | T5013 slip, summary and financial return, T3 return and slip, T1044, T3010 | 2024 and newer, or the edition in force |
+| Slips and summaries | T4, T4A, T4A-NR, T5, T5008, T5018, NR4 | 2024 and newer |
+| Elections and foreign reporting | T106, T1134, T1135, T2054, T2057, T2058, T2059, T2183, RC4649 | Edition in force |
+| Other | AUT-01, GST190, RC1, T183, T661 | 2024 and newer |
+
+Forms are recognised by their printed wording, not by year, so other years often work but have not been tested. Only the pages that hold names and numbers were filled in. Tax software can print its own layouts, so always review.
+
+Not tested: US state returns, Quebec returns and slips (CO-17, RL-1), and the GST/HST return.
 
 Any other PDF, such as a trial balance, general ledger, bank statement or letter, goes through the general rules and the model. So does Quebec's RL-1, which is not recognised as a form.
 
@@ -76,10 +93,16 @@ Put PDFs in a folder, each with an `x.truth.json` beside it: `{"hide": ["John Sm
 cargo run --release -p redact-cli -- eval path/to/folder
 ```
 
-`tests/make_*.py` generate invented examples from blank IRS forms (`pip install pypdf reportlab pillow pypdfium2`). `tests/make_2025.py` and `tests/make_1040_years.py` build the sets behind the table above and only need `pip install pypdf cryptography`; each says where its blank forms come from.
+`tests/make_*.py` generate invented examples from blank IRS forms (`pip install pypdf reportlab pillow pypdfium2`). `tests/make_2025.py` and `tests/make_1040_years.py` build the sets behind the table above and only need `pip install pypdf cryptography` `tests/autofill.py` fills every blank in a folder by reading its box labels, which is how the business forms are tested; `cryptography` and `pypdfium2` are needed too. Each script says where its blank forms come from or takes the folder they are in.
 
 ## Layout
 
-- `crates/core`: PDF reading, rules (`rules.rs`, `forms.rs`, `classify.rs`), model, linking names (`resolve.rs`), export, vault
+- `crates/core`: PDF reading, rules (`rules.rs`, `forms.rs`, `captions.rs`, `classify.rs`), model, linking names (`resolve.rs`), export, vault
 - `crates/cli`: command line for testing
 - `src-tauri`, `ui`: the desktop app
+
+## License
+
+[GNU General Public License v3.0](LICENSE). Firms can use it and change it for their own work, client work included, without publishing their changes. Anyone who passes on a modified version has to share its source under the same license. Bundled components keep their own licenses: see [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Contributions are welcome as pull requests, and are accepted under the same license. Never include real client documents; use invented examples.

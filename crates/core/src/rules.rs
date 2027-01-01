@@ -181,7 +181,7 @@ pub fn box_number(s: &str) -> bool {
 /// in general, but when the model offers nothing else it is reading the form.
 const PRINTED: &[&str] = &[
     "ordinary", "barter", "exchange", "code", "codes", "année", "mois", "year", "month", "hoh", "mfs", "mfj", "qss", "qw", "january", "february", "march",
-    "april", "may", "june", "july", "august", "september", "october", "november", "december", "you", "number", "currency", "ligne",
+    "april", "may", "june", "july", "august", "september", "october", "november", "december", "you", "number", "currency", "ligne", "rev",
 ];
 
 /// Nothing but box numbers and form wording, e.g. "5i September   5j October".
@@ -280,7 +280,10 @@ pub fn find(p: &Page) -> Vec<Span> {
     group(&BN_CONTEXT, Bn, &mut out, &any);
     whole(&POSTAL, Address, &mut out);
     whole(&CITY_POSTAL, Address, &mut out);
-    whole(&RUE, Address, &mut out);
+    // "12b Ch. 3 status code" on Form 1042-S is not "12b chemin 3".
+    for m in RUE.find_iter(hay).filter(|m| !m.as_str().contains("status")) {
+        out.push(Span::new(p.char_at(m.start()), p.char_at(m.end()), Address, Source::Pattern));
+    }
     whole(&RURAL, Address, &mut out);
     group(&TRANSIT, Account, &mut out, &any);
     whole(&SSN, Ssn, &mut out);

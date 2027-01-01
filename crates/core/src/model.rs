@@ -236,7 +236,10 @@ fn plausible(p: &Page, s: usize, e: usize, cat: Category, guard: &[(usize, usize
     let numeric = matches!(cat, Category::Account | Category::Phone | Category::Secret | Category::Date);
     if numeric {
         let digits = t.chars().filter(char::is_ascii_digit).count();
-        if digits < 4 && cat != Category::Secret || guard.iter().any(|(a, b)| *a <= s && e <= *b) {
+        // "379,421   564,428" is two boxes of money.
+        // and "16+16A+27" is a sum the form explains.
+        let money = t.contains('+') && !t.starts_with('+') || crate::forms::is_figure(p, &Span::new(s, e, cat, Source::Model));
+        if money || digits < 4 && cat != Category::Secret || guard.iter().any(|(a, b)| *a <= s && e <= *b) {
             return false;
         }
         if cat == Category::Account && (DATEISH.is_match(&t) && t.contains('/') || (ledger || crate::forms::is_tax_form(p)) && digits < 7) {
@@ -247,6 +250,13 @@ fn plausible(p: &Page, s: usize, e: usize, cat: Category, guard: &[(usize, usize
         // "12   Section 409A deferrals" is a box number and its caption.
         let caption = t.split_whitespace().next().is_some_and(rules::box_number) && t.split_whitespace().skip(1).any(|w| w.chars().count() > 3 && w.chars().all(char::is_lowercase));
         if caption && crate::forms::is_tax_form(p) && !rules::STREET.is_match(&t) && !rules::RUE.is_match(&t) {
+            return false;
+        }
+        // "16c Payer's GIIN   16d Ch. 3": lettered boxes and their captions.
+        let lettered = |w: &str| rules::box_number(w) && w.ends_with(|c: char| c.is_ascii_lowercase());
+        let (form, all) = crate::forms::form_words(&t);
+        let boxes = t.split_whitespace().filter(|w| lettered(w)).count();
+        if t.split_whitespace().next().is_some_and(lettered) && (boxes > 1 || form == all) && crate::forms::is_tax_form(p) && !rules::STREET.is_match(&t) {
             return false;
         }
         // A street number is never a dollar amount.

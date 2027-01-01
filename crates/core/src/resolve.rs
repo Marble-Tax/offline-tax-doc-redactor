@@ -362,7 +362,14 @@ fn settle(p: &Page, mut spans: Vec<(Span, usize)>) -> Vec<(Span, usize)> {
             // The same for "14   T2771...   16": boxes either side of a value.
             let apart = (a == s.start || p.slice(a.saturating_sub(3), a) == "   ") && (b == s.end || p.slice(b, (b + 3).min(p.chars.len())) == "   ");
             let code = |w: &str| rules::box_number(w) || w.len() == 2 && w.bytes().all(|c| c.is_ascii_uppercase()) || w.len() == 3 && w.bytes().all(|c| c.is_ascii_digit());
-            let printed = printed || !whole && apart && p.slice(a, b).split_whitespace().all(code);
+            // "16c Payer's GIIN": the caption after an answer the model ran past.
+            let caption = s.src == Source::Model && s.cat == Category::Address && !rules::STREET.is_match(&p.slice(a, b))
+                && p.slice(a, b).split_whitespace().next().is_some_and(|w| rules::box_number(w) && w.ends_with(|c: char| c.is_ascii_lowercase()));
+            // The model often runs on past an answer. Once the answer itself is
+            // spoken for, an amount or the form's own wording is all that's left.
+            let rest = Span { start: a, end: b, ..s.clone() };
+            let spill = s.src <= Source::Propagated && (crate::forms::is_figure(p, &rest) || crate::forms::is_wording(p, &rest));
+            let printed = printed || !whole && (caption || spill) || !whole && apart && p.slice(a, b).split_whitespace().all(code);
             if !printed && p.chars[a..b].iter().any(worth) {
                 kept.push((Span { start: a, end: b, ..s.clone() }, e));
             }
