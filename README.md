@@ -103,6 +103,6 @@ cargo run --release -p redact-cli -- eval path/to/folder
 
 ## License
 
-[GNU General Public License v3.0](LICENSE). Firms can use it and change it for their own work, client work included, without publishing their changes. Anyone who passes on a modified version has to share its source under the same license. Bundled components keep their own licenses: see [THIRD_PARTY.md](THIRD_PARTY.md).
+[GNU Affero General Public License v3.0](LICENSE). Firms can use it and change it for their own work, client work included, without publishing their changes. Anyone who passes on a copy, modified or not, has to make its source available under the same license. Anyone who lets people use a modified version over a network has to offer those users its source too. Bundled components keep their own licenses: see [THIRD_PARTY.md](THIRD_PARTY.md).
 
 Contributions are welcome as pull requests, and are accepted under the same license. Never include real client documents; use invented examples.
