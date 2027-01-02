@@ -2,7 +2,7 @@
   "name": "offline-tax-doc-redactor",
   "private": true,
   "version": "0.1.0",
-  "license": "GPL-3.0-only",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "assets": "node scripts/fetch-assets.mjs",
     "dev": "tauri dev",
